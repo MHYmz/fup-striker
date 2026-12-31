@@ -1,0 +1,12 @@
+# Données personnelles : jamais dans le dépôt
+*.json
+!package.json
+*.csv
+*.pdf
+*.xlsx
+*.xls
+data/
+private/
+dist/
+node_modules/
+.DS_Store
