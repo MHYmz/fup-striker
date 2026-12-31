@@ -1,10 +1,10 @@
 // Constantes et règles métier. Aucune donnée personnelle ici.
 export const SCHEMA = 2;
-export const STATUSES = ['À vérifier','À relancer','En attente','Pas de réponse','Rendez-vous fixé','Rendez-vous réalisé','En réflexion','À rappeler','Closé','Pas qualifié','Plus intéressé','Ne veut plus être contacté','Déjà closé par un autre entrepreneur','Projet reporté'];
+export const STATUSES = ['À vérifier','À relancer','En attente','Pas de réponse','Rendez-vous fixé','Rendez-vous réalisé','En réflexion','À rappeler','Closé','Pas qualifié','Plus intéressé','Ne veut plus être contacté','Déjà closé par un autre entrepreneur','Projet reporté','Pas closé','Ne passera jamais'];
 export const TEMPS = ['Chaud','Tiède','Froid'];
 export const PRIOS = ['P0','P1','P2','P3','P4'];
 export const CHANNELS = ['Appel','WhatsApp','SMS','Email','Visio','Autre'];
-export const TERMINAL = ['Closé','Pas qualifié','Plus intéressé','Ne veut plus être contacté','Déjà closé par un autre entrepreneur'];
+export const TERMINAL = ['Closé','Ne passera jamais','Pas qualifié','Plus intéressé','Ne veut plus être contacté','Déjà closé par un autre entrepreneur'];
 export const NO_CONTACT = 'Ne veut plus être contacté';
 export const ACTIONS = ['Appel effectué','Appel sans réponse','SMS envoyé','Message WhatsApp envoyé','Email envoyé','Rendez-vous fixé','Engagement pris'];
 export const RESOURCE_TYPES = ['Vidéo','Témoignage authentique','Étude de cas réelle','Document PDF','Lien YouTube','Accompagnement','Ressource pédagogique','Réponse à une objection'];
@@ -31,13 +31,23 @@ export const isToday = (p, t = todayISO()) => isActive(p) && p.suivi.nextDate ==
 export const apptDay = p => parseDate(p.suivi.appointment);
 export const hasAppt = (p, t = todayISO()) => isActive(p) && !!apptDay(p) && apptDay(p) >= t;
 
-export const tempTone = t => t === 'Chaud' ? 'hot' : t === 'Tiède' ? 'warm' : 'cold';
-export function tone(p){
-  const s = p.suivi.status;
-  if (s === 'À vérifier') return tempTone(p.suivi.temperature);
-  return ({'À relancer':'blue','À rappeler':'blue','Pas de réponse':'blue','En attente':'orange','En réflexion':'orange','Projet reporté':'orange',
-    'Rendez-vous fixé':'violet','Rendez-vous réalisé':'lilac','Closé':'green','Plus intéressé':'grey','Pas qualifié':'lightgrey',
-    [NO_CONTACT]:'darkred','Déjà closé par un autre entrepreneur':'darkgrey'})[s] || 'grey';
+/** Les six statuts affichés. Les anciens statuts enregistrés sont regroupés, jamais réécrits. */
+export const GROUPS = [
+  {key:'relance', label:'À relancer', color:'#0B6BCB', set:'À relancer', from:['À vérifier','À relancer','À rappeler','Pas de réponse','En attente']},
+  {key:'reflexion', label:'En réflexion', color:'#A85B00', set:'En réflexion', from:['En réflexion','Projet reporté','Rendez-vous réalisé']},
+  {key:'rdv', label:'RDV fixé', color:'#6A45C4', set:'Rendez-vous fixé', from:['Rendez-vous fixé']},
+  {key:'close', label:'Closé', color:'#0E7A4E', set:'Closé', from:['Closé']},
+  {key:'pasclose', label:'Pas closé', color:'#C2491D', set:'Pas closé', from:['Pas closé','Plus intéressé','Déjà closé par un autre entrepreneur']},
+  {key:'jamais', label:'Ne passera jamais', color:'#C41E45', set:'Ne passera jamais', from:['Ne passera jamais','Pas qualifié',NO_CONTACT]}
+];
+export const groupOf = p => GROUPS.find(g => g.from.includes(p.suivi.status)) || GROUPS[0];
+export const REASONS = ['Budget','Pas le bon moment','Conjoint ou associé','Manque de confiance','Ne répond plus','Projet abandonné','Autre raison'];
+export function reasonOf(p){
+  const s = p.suivi;
+  if (s.status === NO_CONTACT) return NO_CONTACT;
+  if (s.reason === 'Autre raison') return s.reasonText || 'Autre raison';
+  if (s.reason) return s.reason;
+  return ({'Pas qualifié':'Pas qualifié','Plus intéressé':'Plus intéressé','Déjà closé par un autre entrepreneur':'Closé ailleurs'})[s.status] || '';
 }
 
 /** Priorité effective et sa raison. Un choix manuel l'emporte toujours. */
@@ -56,21 +66,15 @@ export function workOrder(a, b, t = todayISO()){
 }
 
 export function stats(list, t = todayISO()){
-  const by = f => list.filter(f);
-  const active = by(isActive);
-  const treated = by(p => ['Closé','Pas qualifié','Plus intéressé','Rendez-vous réalisé','En réflexion','Projet reporté','Déjà closé par un autre entrepreneur'].includes(p.suivi.status));
-  const closed = by(p => p.suivi.status === 'Closé');
-  return {
-    total: list.length, active: active.length,
-    hot: active.filter(p => p.suivi.temperature === 'Chaud').length,
-    warm: active.filter(p => p.suivi.temperature === 'Tiède').length,
-    cold: active.filter(p => p.suivi.temperature === 'Froid').length,
-    today: by(p => isToday(p,t)).length, late: by(p => isLate(p,t)).length, appts: by(p => hasAppt(p,t)).length,
-    closed: closed.length, unqualified: by(p => p.suivi.status === 'Pas qualifié').length,
-    noContact: by(p => p.suivi.status === NO_CONTACT).length,
-    cash: list.reduce((n,p) => n + amountValue(p.suivi.amount), 0),
-    treated: treated.length, rate: treated.length ? Math.round(closed.length / treated.length * 100) : null
-  };
+  const count = Object.fromEntries(GROUPS.map(g => [g.key, 0])), reasons = {};
+  for (const p of list){
+    const g = groupOf(p).key; count[g]++;
+    if (g === 'pasclose' || g === 'jamais'){ const r = reasonOf(p) || 'Raison à saisir'; reasons[r] = (reasons[r] || 0) + 1; }
+  }
+  const active = list.filter(isActive), done = count.close + count.pasclose + count.jamais;
+  return {total: list.length, count, reasons, active: active.length, hot: active.filter(p => p.suivi.temperature === 'Chaud').length,
+    today: list.filter(p => isToday(p,t) || apptDay(p) === t && isActive(p)).length, late: list.filter(p => isLate(p,t)).length,
+    cash: list.reduce((n,p) => n + amountValue(p.suivi.amount), 0), rate: done ? Math.round(count.close / done * 100) : null};
 }
 export const amountValue = v => { const n = Number(String(v ?? '').replace(/[^\d,.-]/g,'').replace(',','.')); return Number.isFinite(n) ? n : 0; };
 

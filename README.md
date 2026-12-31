@@ -10,7 +10,7 @@ Poste de pilotage des relances commerciales. Application statique, sans serveur,
 ## Architecture
 | Chemin | Rôle |
 |---|---|
-| `js/model.js` | statuts, dates, couleurs, priorités, statistiques, étalement |
+| `js/model.js` | statuts et leurs groupes, raisons, dates, priorités, statistiques, étalement |
 | `js/data.js` | import, fusion, exclusions, doublons, CSV |
 | `js/store.js` | IndexedDB, repli localStorage, migrations |
 | `js/views/` | écrans |

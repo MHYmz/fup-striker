@@ -1,7 +1,7 @@
 // Données fictives uniquement.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stats, priority, spreadPlan, parseDate, tone, classifyBrake, workOrder} from '../js/model.js';
+import {stats, priority, spreadPlan, parseDate, groupOf, reasonOf, GROUPS, classifyBrake, workOrder} from '../js/model.js';
 import {parseImport, parseCSV, toCSV, merge, matchExclusion, findDuplicates, emptyDb, intlPhone} from '../js/data.js';
 import {migrate} from '../js/store.js';
 
@@ -18,9 +18,21 @@ test('ne plus contacter efface les échéances', () => {
   assert.deepEqual([p.suivi.nextDate, p.suivi.appointment], ['', '']);
   assert.equal(spreadPlan([p], {start:'2031-01-02', perDay:5}, '2031-01-01').length, 0);
 });
-test('couleurs : température tant que « À vérifier », statut ensuite', () => {
-  const [a,b] = load(rec('1','A B',{status:'À vérifier'}), rec('2','C D',{status:'Closé'})).prospects;
-  assert.deepEqual([tone(a), tone(b)], ['hot','green']);
+test('statuts : les anciens sont regroupés sans être réécrits', () => {
+  const ps = load(rec('1','A B',{status:'À vérifier'}), rec('2','C D',{status:'Pas qualifié'}), rec('3','E F',{status:'Ne veut plus être contacté'})).prospects;
+  assert.deepEqual(ps.map(p => groupOf(p).label), ['À relancer','Ne passera jamais','Ne passera jamais']);
+  assert.equal(ps[0].suivi.status, 'À vérifier');
+  for (const g of GROUPS) assert.ok(g.from.includes(g.set));
+});
+test('raisons : « Autre raison » avec texte, conservée à la sauvegarde', () => {
+  const db = load(rec('1','A B',{status:'Pas closé', reason:'Autre raison', reasonText:'Déménagement'}));
+  assert.equal(reasonOf(db.prospects[0]), 'Déménagement');
+  assert.equal(migrate(parseImport(JSON.parse(JSON.stringify(db)))).prospects[0].suivi.reasonText, 'Déménagement');
+  assert.deepEqual(stats(db.prospects).reasons, {'Déménagement':1});
+});
+test('« Ne passera jamais » n’est plus relancé, « Pas closé » peut l’être', () => {
+  const ps = load(rec('1','A B',{status:'Ne passera jamais', nextDate:'01/01/2029'}), rec('2','C D',{status:'Pas closé', nextDate:'01/01/2029'})).prospects;
+  assert.deepEqual(spreadPlan(ps, {start:'2030-01-07', perDay:5}, '2030-01-01').map(x => x.id), ['2']);
 });
 test('exclusions : contact ou nom complet exclut, nom de famille seul signale', () => {
   const ex = [{name:'Jean Martin', emails:['jm@exemple.fr']}];
@@ -59,7 +71,7 @@ test('migration de la version 1 et refus d’une version future', () => {
 test('statistiques, priorité et ordre de travail', () => {
   const [a,b] = load(rec('1','A B',{status:'Closé', amount:'1 500 €'}), rec('2','C D',{appointment:'2030-01-02 10:00'})).prospects;
   const s = stats([a,b], '2030-01-01');
-  assert.deepEqual([s.closed, s.cash, s.rate, s.appts], [1, 1500, 100, 1]);
+  assert.deepEqual([s.count.close, s.cash, s.rate], [1, 1500, 100]);
   assert.equal(priority(b, '2030-01-01').level, 'P0');
   assert.ok(workOrder(b, a, '2030-01-01') < 0);
 });

@@ -20,7 +20,7 @@ export function normSuivi(s){
   const out = {temperature:pickTemp(s.temperature), priority:PRIOS.includes(s.priority)?s.priority:'P4', priorityManual:!!s.priorityManual,
     status:pickStatus(s.status), check:str(s.check)||'Non vérifié', nextDate:parseDate(s.nextDate), appointment:str(s.appointment),
     channel:str(s.channel)||'Appel', amount:str(s.amount), lastContact:parseDate(s.lastContact), commitment:str(s.commitment),
-    action:str(s.action), phone:str(s.phone), email:str(s.email)};
+    action:str(s.action), reason:str(s.reason), reasonText:str(s.reasonText), phone:str(s.phone), email:str(s.email)};
   if (out.status === NO_CONTACT){ out.nextDate = ''; out.appointment = ''; }
   return out;
 }
@@ -117,7 +117,7 @@ export function merge(local, incoming, {overwrite = false} = {}){
     resources:union(local.resources, incoming.resources)}, report};
 }
 
-const CSV_COLS = [['id','ID'],['name','Prospect'],['temperature','Température'],['priority','Priorité dossier'],['status','Statut suivi'],['check','Contrôle préalable'],
+const CSV_COLS = [['id','ID'],['name','Prospect'],['temperature','Température'],['priority','Priorité dossier'],['status','Statut suivi'],['reason','Raison'],['reasonText','Précision'],['check','Contrôle préalable'],
   ['nextDate','Prochaine relance'],['appointment','RDV'],['channel','Canal conseillé'],['closer','Ancienne closer'],['lastCall','Dernier appel'],['phone','Téléphone'],['email','Email'],
   ['comment','Commentaire dossier'],['objection','Frein historique'],['promise','Échéance annoncée'],['offer','Offre historique'],['goal','Objectif'],['angle','Angle historique (à adapter)'],['amount','CA encaissé €'],['page','Page PDF'],['notes','Notes de suivi']];
 export function toCSV(db){
